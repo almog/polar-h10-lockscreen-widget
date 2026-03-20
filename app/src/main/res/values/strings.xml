@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Polar HR Widget</string>
+    <string name="widget_label">Heart Rate</string>
+    <string name="bpm_unit">BPM</string>
+    <string name="notification_channel_name">Heart Rate</string>
+    <string name="notification_title">Polar HR Widget</string>
+    <string name="notification_text">Heart rate monitoring active</string>
+</resources>
