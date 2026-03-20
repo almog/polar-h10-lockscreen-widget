@@ -167,8 +167,14 @@ class BleConnectionService : Service() {
             .notify(NOTIFICATION_ID, buildNotification(state))
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
-        START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         mediaSession.isActive = false
@@ -212,6 +218,16 @@ class BleConnectionService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val stopIntent = PendingIntent.getService(
+            this, 0,
+            Intent(this, BleConnectionService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val stopAction = Notification.Action.Builder(
+            android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+            "Stop",
+            stopIntent
+        ).build()
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
@@ -222,11 +238,15 @@ class BleConnectionService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_STATUS)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            .setStyle(Notification.MediaStyle().setMediaSession(mediaSession.sessionToken))
+            .setStyle(Notification.MediaStyle()
+                .setMediaSession(mediaSession.sessionToken)
+                .setShowActionsInCompactView(0))
+            .addAction(stopAction)
             .build()
     }
 
     companion object {
+        const val ACTION_STOP = "com.polarhrwidget.action.STOP"
         private const val TAG = "PolarHR"
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "hr_monitoring_v5"
