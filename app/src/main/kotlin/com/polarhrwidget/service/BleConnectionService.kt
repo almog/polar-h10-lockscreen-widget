@@ -39,6 +39,7 @@ class BleConnectionService : Service() {
     private val repository get() = (application as HrApplication).repository
     private lateinit var mediaSession: MediaSession
     private var isShuttingDown = false
+    private var lastPublishedState: HrState? = null
     private val connectRunnable = Runnable(::attemptConnect)
     private val connectionTimeoutRunnable = Runnable {
         gatt?.let { failConnection(it, "Connection timed out") }
@@ -304,7 +305,10 @@ class BleConnectionService : Service() {
         }
     }
 
+    @Synchronized
     private fun updateState(state: HrState) {
+        if (state == lastPublishedState) return
+        lastPublishedState = state
         repository.emit(state)
         HeartRateWidget.updateAll(applicationContext, state)
 
