@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+**/build/
+
+# Local Android SDK configuration
+local.properties
+
+# Android Studio and IntelliJ IDEA
+.idea/
+*.iml
+
+# Native build output
+.cxx/
+.externalNativeBuild/
+
+# Android tooling
+captures/
+
+# Local assistant configuration
+.claude/settings.local.json
+
+# Signing credentials
+*.jks
+*.keystore
+
+# macOS
+.DS_Store
