@@ -335,6 +335,8 @@ class BleConnectionService : Service() {
 
     override fun onDestroy() {
         isShuttingDown = true
+        repository.emit(HrState.Disconnected)
+        HeartRateWidget.updateAll(applicationContext, HrState.Disconnected)
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
             mediaSession.release()
