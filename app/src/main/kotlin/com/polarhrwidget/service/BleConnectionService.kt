@@ -14,6 +14,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaMetadata
@@ -37,48 +38,62 @@ class BleConnectionService : Service() {
     private val reconnectHandler = Handler(Looper.getMainLooper())
     private val repository get() = (application as HrApplication).repository
     private lateinit var mediaSession: MediaSession
+    private var isShuttingDown = false
+    private val connectRunnable = Runnable(::attemptConnect)
+    private val connectionTimeoutRunnable = Runnable {
+        gatt?.let { failConnection(it, "Connection timed out") }
+    }
 
     private val gattCallback = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            if (!isCurrentGatt(gatt)) {
+                closeGatt(gatt)
+                return
+            }
             if (!hasBluetoothConnectPermission()) {
                 handleMissingBluetoothPermission()
                 return
             }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    if (status != BluetoothGatt.GATT_SUCCESS) {
+                        failConnection(gatt, "GATT connection failed: status=$status")
+                        return
+                    }
                     Log.i(TAG, "GATT connected, discovering services")
                     updateState(HrState.Connecting)
-                    try {
+                    val discoveryStarted = try {
                         gatt.discoverServices()
                     } catch (e: SecurityException) {
                         handleMissingBluetoothPermission(e)
+                        return
+                    }
+                    if (!discoveryStarted) {
+                        failConnection(gatt, "Unable to start service discovery")
                     }
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    Log.i(TAG, "GATT disconnected (status=$status)")
-                    updateState(HrState.Disconnected)
-                    closeGatt(gatt)
-                    this@BleConnectionService.gatt = null
-                    scheduleConnect(immediate = false)
+                    failConnection(gatt, "GATT disconnected: status=$status")
                 }
             }
         }
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (!isCurrentGatt(gatt)) return
             if (!hasBluetoothConnectPermission()) {
                 handleMissingBluetoothPermission()
                 return
             }
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                Log.e(TAG, "Service discovery failed: status=$status")
+                failConnection(gatt, "Service discovery failed: status=$status")
                 return
             }
             val hrChar = gatt.getService(HR_SERVICE_UUID)
                 ?.getCharacteristic(HR_MEASUREMENT_UUID)
             if (hrChar == null) {
-                Log.e(TAG, "HR characteristic not found")
+                failConnection(gatt, "HR characteristic not found")
                 return
             }
             val ok = try {
@@ -87,7 +102,10 @@ class BleConnectionService : Service() {
                 handleMissingBluetoothPermission(e)
                 return
             }
-            Log.i(TAG, "setCharacteristicNotification=$ok")
+            if (!ok) {
+                failConnection(gatt, "Unable to enable local HR notifications")
+                return
+            }
             val cccd = hrChar.getDescriptor(CCCD_UUID)
             if (cccd != null) {
                 val result = try {
@@ -99,9 +117,11 @@ class BleConnectionService : Service() {
                     handleMissingBluetoothPermission(e)
                     return
                 }
-                Log.i(TAG, "writeDescriptor CCCD result=$result")
+                if (result != BluetoothStatusCodes.SUCCESS) {
+                    failConnection(gatt, "Unable to write CCCD: status=$result")
+                }
             } else {
-                Log.e(TAG, "CCCD descriptor not found")
+                failConnection(gatt, "CCCD descriptor not found")
             }
         }
 
@@ -110,7 +130,12 @@ class BleConnectionService : Service() {
             descriptor: BluetoothGattDescriptor,
             status: Int
         ) {
-            Log.i(TAG, "onDescriptorWrite uuid=${descriptor.uuid} status=$status")
+            if (!isCurrentGatt(gatt) || descriptor.uuid != CCCD_UUID) return
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                failConnection(gatt, "CCCD write failed: status=$status")
+            } else {
+                Log.i(TAG, "Heart-rate notifications enabled")
+            }
         }
 
         override fun onCharacteristicChanged(
@@ -118,7 +143,11 @@ class BleConnectionService : Service() {
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
-            if (characteristic.uuid == HR_MEASUREMENT_UUID && value.isNotEmpty()) {
+            if (
+                isCurrentGatt(gatt) &&
+                characteristic.uuid == HR_MEASUREMENT_UUID &&
+                value.isNotEmpty()
+            ) {
                 val flags = value[0].toInt()
                 val hr = if (flags and 0x01 == 0) {
                     if (value.size > 1) value[1].toInt() and 0xFF else return
@@ -128,7 +157,10 @@ class BleConnectionService : Service() {
                     } else return
                 }
                 Log.i(TAG, "HR: $hr bpm")
-                if (hr > 0) updateState(HrState.Connected(hr))
+                if (hr > 0) {
+                    cancelConnectionTimeout()
+                    updateState(HrState.Connected(hr))
+                }
             }
         }
     }
@@ -175,9 +207,10 @@ class BleConnectionService : Service() {
     }
 
     private fun scheduleConnect(immediate: Boolean) {
-        reconnectHandler.removeCallbacksAndMessages(null)
+        if (isShuttingDown) return
+        reconnectHandler.removeCallbacks(connectRunnable)
         val delay = if (immediate) 0L else RECONNECT_DELAY_MS
-        reconnectHandler.postDelayed(::attemptConnect, delay)
+        reconnectHandler.postDelayed(connectRunnable, delay)
     }
 
     @SuppressLint("MissingPermission")
@@ -190,14 +223,26 @@ class BleConnectionService : Service() {
         if (device == null) {
             Log.i(TAG, "No bonded Polar H10 found, retrying in ${RECONNECT_DELAY_MS}ms")
             updateState(HrState.Disconnected)
-            reconnectHandler.postDelayed(::attemptConnect, RECONNECT_DELAY_MS)
+            scheduleConnect(immediate = false)
             return
         }
         try {
             Log.i(TAG, "Connecting to ${device.name} [${device.address}]")
             updateState(HrState.Connecting)
-            closeGatt(gatt)
-            gatt = device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            val previousGatt = gatt
+            gatt = null
+            closeGatt(previousGatt)
+            val newGatt =
+                device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            if (newGatt == null) {
+                Log.e(TAG, "connectGatt returned null")
+                updateState(HrState.Disconnected)
+                scheduleConnect(immediate = false)
+                return
+            }
+            gatt = newGatt
+            reconnectHandler.removeCallbacks(connectionTimeoutRunnable)
+            reconnectHandler.postDelayed(connectionTimeoutRunnable, CONNECTION_TIMEOUT_MS)
         } catch (e: SecurityException) {
             handleMissingBluetoothPermission(e)
         }
@@ -223,9 +268,30 @@ class BleConnectionService : Service() {
         } else {
             Log.e(TAG, "BLUETOOTH_CONNECT permission was revoked", error)
         }
+        isShuttingDown = true
         reconnectHandler.removeCallbacksAndMessages(null)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun isCurrentGatt(candidate: BluetoothGatt): Boolean =
+        !isShuttingDown && candidate === gatt
+
+    private fun failConnection(failedGatt: BluetoothGatt, reason: String) {
+        if (!isCurrentGatt(failedGatt)) {
+            closeGatt(failedGatt)
+            return
+        }
+        Log.w(TAG, "$reason; retrying in ${RECONNECT_DELAY_MS}ms")
+        cancelConnectionTimeout()
+        gatt = null
+        closeGatt(failedGatt)
+        updateState(HrState.Disconnected)
+        scheduleConnect(immediate = false)
+    }
+
+    private fun cancelConnectionTimeout() {
+        reconnectHandler.removeCallbacks(connectionTimeoutRunnable)
     }
 
     @SuppressLint("MissingPermission")
@@ -268,6 +334,7 @@ class BleConnectionService : Service() {
     }
 
     override fun onDestroy() {
+        isShuttingDown = true
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
             mediaSession.release()
@@ -331,6 +398,7 @@ class BleConnectionService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "hr_monitoring_v5"
         private const val RECONNECT_DELAY_MS = 3_000L
+        private const val CONNECTION_TIMEOUT_MS = 20_000L
 
         private val HR_SERVICE_UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
         private val HR_MEASUREMENT_UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
