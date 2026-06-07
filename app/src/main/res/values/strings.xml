@@ -3,9 +3,8 @@
     <string name="app_name">Polar HR Widget</string>
     <string name="widget_label">Heart Rate</string>
     <string name="bpm_unit">BPM</string>
+    <string name="bpm_placeholder">--</string>
     <string name="notification_channel_name">Heart Rate</string>
-    <string name="notification_title">Polar HR Widget</string>
-    <string name="notification_text">Heart rate monitoring active</string>
     <string name="bluetooth_and_notifications_required">Bluetooth access is required to read the Polar H10, and notifications are required to show heart rate on the lock screen.</string>
     <string name="bluetooth_permission_required">Bluetooth access is required to connect to the paired Polar H10.</string>
     <string name="notification_permission_required">Notification access is required to show heart rate on the lock screen.</string>

@@ -11,7 +11,7 @@
         android:id="@+id/tv_bpm"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="--"
+        android:text="@string/bpm_placeholder"
         android:textColor="@color/widget_text"
         android:textSize="48sp"
         android:textStyle="bold"

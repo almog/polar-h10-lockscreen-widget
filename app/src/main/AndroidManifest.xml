@@ -23,14 +23,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ui.LockScreenActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:taskAffinity=""
-            android:excludeFromRecents="true"
-            android:noHistory="true" />
-
         <service
             android:name=".service.BleConnectionService"
             android:foregroundServiceType="connectedDevice"

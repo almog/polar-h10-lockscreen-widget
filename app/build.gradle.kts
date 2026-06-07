@@ -39,9 +39,6 @@ android {
 
 dependencies {
     implementation(libs.core.ktx)
-    implementation(libs.polar.ble.sdk)
-    implementation(libs.rxjava3)
-    implementation(libs.rxandroid)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.lifecycle.runtime.compose)
