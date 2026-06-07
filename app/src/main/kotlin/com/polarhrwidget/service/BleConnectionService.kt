@@ -146,22 +146,12 @@ class BleConnectionService : Service() {
         ) {
             if (
                 isCurrentGatt(gatt) &&
-                characteristic.uuid == HR_MEASUREMENT_UUID &&
-                value.isNotEmpty()
+                characteristic.uuid == HR_MEASUREMENT_UUID
             ) {
-                val flags = value[0].toInt()
-                val hr = if (flags and 0x01 == 0) {
-                    if (value.size > 1) value[1].toInt() and 0xFF else return
-                } else {
-                    if (value.size > 2) {
-                        (value[1].toInt() and 0xFF) or ((value[2].toInt() and 0xFF) shl 8)
-                    } else return
-                }
+                val hr = HeartRateMeasurementParser.parseBpm(value) ?: return
                 Log.i(TAG, "HR: $hr bpm")
-                if (hr > 0) {
-                    cancelConnectionTimeout()
-                    updateState(HrState.Connected(hr))
-                }
+                cancelConnectionTimeout()
+                updateState(HrState.Connected(hr))
             }
         }
     }
