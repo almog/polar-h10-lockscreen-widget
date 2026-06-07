@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
         if (issue == null) {
             startMonitoring()
         } else {
-            stopService(Intent(this, BleConnectionService::class.java))
+            stopMonitoringService()
             monitoringStarted = false
         }
     }
@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
             permissionIssue = null
             startMonitoring()
         } else {
-            stopService(Intent(this, BleConnectionService::class.java))
+            stopMonitoringService()
             monitoringStarted = false
             permissionLauncher.launch(missing.toTypedArray())
         }
@@ -163,9 +163,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopMonitoring() {
-        stopService(Intent(this, BleConnectionService::class.java))
+        stopMonitoringService()
         monitoringStarted = false
         finish()
+    }
+
+    private fun stopMonitoringService() {
+        val serviceIntent = Intent(this, BleConnectionService::class.java)
+        stopService(serviceIntent)
     }
 
     private fun currentPermissionIssue(): PermissionIssue? {
