@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopService() {
-        startService(Intent(this, BleConnectionService::class.java).setAction(BleConnectionService.ACTION_STOP))
+        stopService(Intent(this, BleConnectionService::class.java))
         finish()
     }
 }
