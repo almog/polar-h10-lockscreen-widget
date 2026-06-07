@@ -173,6 +173,11 @@ class BleConnectionService : Service() {
             stopSelf()
             return
         }
+        if (!hasNotificationPermission()) {
+            Log.w(TAG, "Not starting without POST_NOTIFICATIONS permission")
+            stopSelf()
+            return
+        }
         mediaSession = MediaSession(this, "PolarHR").apply {
             setPlaybackState(
                 PlaybackState.Builder()
@@ -220,7 +225,12 @@ class BleConnectionService : Service() {
             handleMissingBluetoothPermission()
             return
         }
-        val device = findBondedH10()
+        val device = try {
+            findBondedH10()
+        } catch (e: SecurityException) {
+            handleMissingBluetoothPermission(e)
+            return
+        }
         if (device == null) {
             Log.i(TAG, "No bonded Polar H10 found, retrying in ${RECONNECT_DELAY_MS}ms")
             updateState(HrState.Disconnected)
@@ -249,18 +259,18 @@ class BleConnectionService : Service() {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun findBondedH10(): BluetoothDevice? {
-        return try {
-            val adapter = getSystemService(BluetoothManager::class.java).adapter ?: return null
-            adapter.bondedDevices.firstOrNull { it.name?.startsWith("Polar H10") == true }
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Missing BLUETOOTH_CONNECT permission", e)
-            null
-        }
+        val adapter = getSystemService(BluetoothManager::class.java).adapter ?: return null
+        return adapter.bondedDevices.firstOrNull { it.name?.startsWith("Polar H10") == true }
     }
 
     private fun hasBluetoothConnectPermission(): Boolean =
         checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun hasNotificationPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
     private fun handleMissingBluetoothPermission(error: SecurityException? = null) {
@@ -307,6 +317,14 @@ class BleConnectionService : Service() {
 
     @Synchronized
     private fun updateState(state: HrState) {
+        if (!hasNotificationPermission()) {
+            Log.w(TAG, "POST_NOTIFICATIONS permission was revoked")
+            isShuttingDown = true
+            reconnectHandler.removeCallbacksAndMessages(null)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         if (state == lastPublishedState) return
         lastPublishedState = state
         repository.emit(state)

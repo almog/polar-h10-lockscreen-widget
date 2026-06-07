@@ -12,6 +12,8 @@ class BootReceiver : BroadcastReceiver() {
         if (
             intent.action == Intent.ACTION_BOOT_COMPLETED &&
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+                PackageManager.PERMISSION_GRANTED &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED
         ) {
             try {
