@@ -16,6 +16,7 @@ import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -108,8 +109,21 @@ class BleConnectionService : Service() {
             setPlaybackState(
                 PlaybackState.Builder()
                     .setState(PlaybackState.STATE_PLAYING, 0, 1f)
+                    .addCustomAction(
+                        PlaybackState.CustomAction.Builder(
+                            ACTION_STOP, "Stop", android.R.drawable.ic_menu_close_clear_cancel
+                        ).build()
+                    )
                     .build()
             )
+            setCallback(object : MediaSession.Callback() {
+                override fun onCustomAction(action: String, extras: Bundle?) {
+                    if (action == ACTION_STOP) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                }
+            })
             isActive = true
         }
         createNotificationChannel()
@@ -218,16 +232,6 @@ class BleConnectionService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val stopIntent = PendingIntent.getService(
-            this, 0,
-            Intent(this, BleConnectionService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val stopAction = Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
-            "Stop",
-            stopIntent
-        ).build()
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
@@ -238,10 +242,7 @@ class BleConnectionService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_STATUS)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            .setStyle(Notification.MediaStyle()
-                .setMediaSession(mediaSession.sessionToken)
-                .setShowActionsInCompactView(0))
-            .addAction(stopAction)
+            .setStyle(Notification.MediaStyle().setMediaSession(mediaSession.sessionToken))
             .build()
     }
 
