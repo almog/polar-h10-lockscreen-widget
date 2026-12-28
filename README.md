@@ -1,6 +1,6 @@
 # Polar H10 Lock-Screen Heart Rate
 
-An Android app that displays live heart rate from a paired Polar H10 chest strap in the app and a widget. On compatible Samsung phones, you can place the widget on the lock screen using Good Lock and LockStar.
+See live heart rate from a paired Polar H10 chest strap. Choose a Samsung LockStar widget for quick glances or open Workout Mode for large, full-screen digits over the lock screen.
 
 The Bluetooth foreground service updates the widget directly. A silent notification provides a **Stop** button in the notification shade. Music and podcast apps keep their normal media controls.
 
@@ -40,9 +40,20 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 1. Pair the Polar H10 in Android Bluetooth settings.
 2. Open the app and grant Bluetooth and notification permissions.
 3. Wait for a live BPM reading in the app.
-4. For a Samsung lock screen, install **Good Lock** and its **LockStar** module. Open the lock-screen editor, tap **LockStar → App Widgets → Polar HR Widget**, position the widget and tap **Done**. Anyone who can see the lock screen can see your BPM.
-5. Optionally add the widget to your home screen using the standard widget picker.
+4. Under **Lock screen**, choose a display. The app remembers your selection. Anyone who can see the display can see your heart rate.
 
-Tap **Stop** in the app or expand the monitoring notification and tap **Stop**. To resume after stopping from the notification, return to the open app and tap **Start**. A fresh launch starts monitoring automatically when both permissions are granted.
+### LockStar (default)
+
+On a compatible Samsung phone, install **Good Lock** and **LockStar**. In the lock-screen editor, tap **LockStar → App Widgets → Polar HR Widget**, position the widget and tap **Done**. You only need to place it once. The home screen widget is also available through the standard widget picker.
+
+### Workout Mode
+
+Select **Workout Mode** and tap **Open full screen**. Leave this screen in front when you lock the phone. Waking the phone shows your BPM over the lock screen without unlocking it. **Keep screen on** is enabled by default while the display is open. Turn it off before opening full screen to use the normal screen timeout.
+
+**Exit workout** or Back closes the display. Monitoring continues and any placed widgets keep updating in both modes. You can use Workout Mode without LockStar. It only displays live readings and does not record workouts.
+
+### Stop monitoring
+
+Tap **Stop monitoring** in the app or expand the monitoring notification and tap **Stop**. This also closes the workout display. To resume after stopping from the notification, return to the open app and tap **Start monitoring**. A fresh launch starts monitoring automatically when both permissions are granted.
 
 The app selects the first bonded device whose name starts with `Polar H10`. Device selection, heart-rate history, and support for multiple sensors are not implemented.

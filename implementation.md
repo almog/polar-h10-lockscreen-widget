@@ -6,7 +6,7 @@
 
 ## Goals
 
-Display real-time heart rate from a paired Polar H10 chest strap on the Samsung lock screen and in a companion app screen.
+Display live Polar H10 heart rate in the app, in a Samsung LockStar widget, or full-screen over the lock screen during workouts.
 
 ---
 
@@ -25,8 +25,8 @@ Display real-time heart rate from a paired Polar H10 chest strap on the Samsung 
 │             ┌─────────────┴──────────────┐              │
 │             ▼                            ▼              │
 │  ┌─────────────────────┐    ┌────────────────────────┐  │
-│  │  HeartRateWidget    │    │   CompanionActivity     │  │
-│  │  (AppWidget)        │    │   (ViewModel + UI)      │  │
+│  │  HeartRateWidget    │    │   MainActivity          │  │
+│  │  (AppWidget)        │    │   WorkoutActivity       │  │
 │  └─────────────────────┘    └────────────────────────┘  │
 └─────────────────────────────────────────────────────────┘
               │ BLE (Polar SDK, 1s interval)
@@ -61,18 +61,24 @@ Display real-time heart rate from a paired Polar H10 chest strap on the Samsung 
 | `Connecting` | `-- BPM` |
 | `Disconnected` | `-- BPM` |
 
-### 3. `CompanionActivity` — Main App Screen
-- Single screen, no navigation
+### 3. `MainActivity` — Main App Screen
 - Requests Bluetooth + notification runtime permissions on first launch
 - Large BPM number in center of screen
-- Subtitle showing connection status
 - Collects from `HeartRateRepository` via ViewModel + StateFlow
 - Starts `BleConnectionService` on launch
+- Saves the LockStar or Workout Mode selection and the keep-screen-on preference in private shared preferences
+- Offers **Open full screen** in Workout Mode when monitoring is active. Widget placement stays under the control of the widget host.
 
-### 4. `HeartRateRepository`
+### 4. `WorkoutActivity` — Workout Mode
+- Private activity launched explicitly from the main screen. Only this activity sets `android:showWhenLocked`. It never requests keyguard dismissal.
+- Uses the existing heart-rate stream and sizes the digits to the available window. Missing readings show a placeholder and connection status.
+- Applies `FLAG_KEEP_SCREEN_ON` to the workout window if enabled. No wake lock or overlay permission is needed.
+- Back and **Exit workout** finish the activity and leave monitoring active. A transition to `HrState.Stopped` closes the activity even in the background.
+
+### 5. `HeartRateRepository`
 - App-scoped singleton (Application class)
 - Holds the `StateFlow<HrState>` produced by the service
-- Shared between the service, widget, and activity — single source of truth
+- Shared between the service, widget, and both activities
 
 ---
 
@@ -98,7 +104,7 @@ Polar H10 HR notification (every ~1s)
         └─► BleConnectionService
               └─► HeartRateRepository.emit(HrState)
                     ├─► AppWidgetManager.updateAppWidget()   →  widget redraws
-                    └─► ViewModel.collect()                  →  Activity UI updates
+                    └─► MainViewModel.hrState                →  Main or workout screen
 ```
 
 ---
@@ -154,6 +160,9 @@ app/
       ui/
         MainActivity.kt
         MainViewModel.kt
+        MonitorScreen.kt
+        HeartRateDisplay.kt
+        WorkoutActivity.kt
     res/
       layout/widget_heart_rate.xml
       xml/heart_rate_widget_info.xml
@@ -173,7 +182,7 @@ app/
 3. Pair your Polar H10 via Android Settings → Bluetooth
 4. Build and install the app
 5. Grant Bluetooth and notification permissions when prompted
-6. In the Samsung lock-screen editor, choose LockStar → App Widgets → Polar HR Widget.
+6. Add the widget via LockStar → App Widgets → Polar HR Widget, or select Workout Mode → Open full screen in the app.
 
 ---
 

@@ -14,6 +14,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -50,4 +51,8 @@ dependencies {
     implementation(libs.compose.material3)
 
     testImplementation(libs.junit)
+    androidTestImplementation(composeBom)
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    // Compose's default Espresso still calls InputManager.getInstance() on Android 17.
+    androidTestImplementation(libs.espresso.core)
 }

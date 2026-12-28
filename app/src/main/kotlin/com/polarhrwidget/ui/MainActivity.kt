@@ -11,32 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.polarhrwidget.R
-import com.polarhrwidget.data.HrState
 import com.polarhrwidget.service.BleConnectionService
 
 class MainActivity : ComponentActivity() {
@@ -58,75 +36,14 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            val state by viewModel.hrState.collectAsStateWithLifecycle()
-            val issue = permissionIssue
-
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = Color.Black
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (issue != null) {
-                            StatusText(issue.message)
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Button(
-                                onClick = { openAppSettings() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.DarkGray
-                                )
-                            ) {
-                                Text(stringResource(R.string.open_app_settings), color = Color.White)
-                            }
-                        } else {
-                            when (val s = state) {
-                                is HrState.Connected -> {
-                                    Text(
-                                        text = "${s.bpm}",
-                                        color = Color.White,
-                                        fontSize = 96.sp,
-                                        fontWeight = FontWeight.Light
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.bpm_unit),
-                                        color = Color.Gray,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Light
-                                    )
-                                }
-                                HrState.Stopped -> StatusText(R.string.monitoring_stopped)
-                                HrState.NoSignal -> StatusText(R.string.no_signal)
-                                HrState.Connecting -> StatusText(R.string.connecting)
-                                HrState.Disconnected -> StatusText(R.string.disconnected)
-                            }
-                        }
-                    }
-
-                    if (issue == null) {
-                        val stopped = state == HrState.Stopped
-                        Button(
-                            onClick = {
-                                if (stopped) refreshPermissions(startRequested = true)
-                                else stopMonitoring()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 48.dp)
-                        ) {
-                            Text(
-                                stringResource(if (stopped) R.string.start else R.string.stop),
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-            }
+            MonitorScreen(
+                viewModel = viewModel,
+                permissionMessage = permissionIssue?.message,
+                onOpenWorkout = { startActivity(Intent(this, WorkoutActivity::class.java)) },
+                onOpenSettings = ::openAppSettings,
+                onStart = { refreshPermissions(startRequested = true) },
+                onStop = ::stopMonitoring
+            )
         }
     }
 
@@ -201,15 +118,4 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val AWAITING_PERMISSIONS = "awaiting_permissions"
     }
-}
-
-@Composable
-private fun StatusText(@StringRes message: Int) {
-    Text(
-        text = stringResource(message),
-        color = Color.Gray,
-        fontSize = 16.sp,
-        textAlign = TextAlign.Center,
-        lineHeight = 26.sp
-    )
 }

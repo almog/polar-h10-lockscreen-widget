@@ -22,6 +22,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.WorkoutActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true" />
+
         <service
             android:name=".service.BleConnectionService"
             android:foregroundServiceType="connectedDevice"
