@@ -51,7 +51,7 @@ Display real-time heart rate from a paired Polar H10 chest strap on the Samsung 
 
 ### 2. `HeartRateWidget` — AppWidget (Lock Screen + Home Screen)
 - Single `RemoteViews` layout: large BPM number, small unit label
-- Registered as a standard AppWidget — user adds it to Samsung lock screen via Settings → Lock Screen → Widgets
+- Registered as a standard AppWidget and available in the Samsung lock-screen editor under LockStar → App Widgets
 - Updated directly by the service via `AppWidgetManager`
 - Update rate: every new HR reading (~1s)
 
@@ -125,17 +125,14 @@ Polar H10 HR notification (every ~1s)
 | `BLUETOOTH_CONNECT` | Connect and read HR |
 | `FOREGROUND_SERVICE` | Keep BLE alive in background |
 | `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Android 14+ BLE foreground service type |
-| `POST_NOTIFICATIONS` | Required for foreground service notification |
+| `POST_NOTIFICATIONS` | Show the monitoring notification and Stop action |
 | `RECEIVE_BOOT_COMPLETED` | Auto-start service on device reboot |
 
 ---
 
 ## Notification
 
-One persistent notification, shown while the service is running:
-> **Polar HR Widget** — Heart rate monitoring active
-
-Silent, no sound/vibration, lowest priority channel. Not dismissible by the user (foreground service constraint).
+The foreground service posts a silent, low-importance notification with a **Stop** action. It updates the BPM through the app widget and leaves media controls available to audio apps.
 
 ---
 
@@ -176,7 +173,7 @@ app/
 3. Pair your Polar H10 via Android Settings → Bluetooth
 4. Build and install the app
 5. Grant Bluetooth and notification permissions when prompted
-6. Add the widget to your lock screen via Settings → Lock Screen → Widgets
+6. In the Samsung lock-screen editor, choose LockStar → App Widgets → Polar HR Widget.
 
 ---
 

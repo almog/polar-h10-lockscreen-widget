@@ -1,18 +1,16 @@
 # Polar H10 Lock-Screen Heart Rate
 
-Android 16 app that displays live heart rate from a paired Polar H10 chest strap on the lock screen.
+An Android app that displays live heart rate from a paired Polar H10 chest strap in the app and a widget. On compatible Samsung phones, you can place the widget on the lock screen using Good Lock and LockStar.
 
-It runs heart-rate monitoring as a foreground service and publishes the current BPM through a media-style notification, keeping the reading visible from the lock screen while the phone is locked.
+The Bluetooth foreground service updates the widget directly. A silent notification provides a **Stop** button in the notification shade. Music and podcast apps keep their normal media controls.
 
-The same reading is also available in the companion app and an optional home-screen widget.
-
-Monitoring starts again after reboot and retries dropped connections every three seconds. It can be stopped from the app or the lock-screen media controls.
+Monitoring starts again after reboot and retries dropped connections every three seconds.
 
 The app waits up to 20 seconds for the first valid reading. After that, five seconds without a valid reading clears the BPM and triggers reconnection. A zero reading, invalid packet, or reported loss of skin contact clears the BPM immediately.
 
 ## Requirements
 
-- Android 16 / API 36 device
+- Android 16 / API 36 or later
 - Polar H10 paired through Android Bluetooth settings
 - Android SDK 36
 - JDK 17
@@ -41,10 +39,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 1. Pair the Polar H10 in Android Bluetooth settings.
 2. Open the app and grant Bluetooth and notification permissions.
-3. Wait for the live BPM reading to appear in the app and lock-screen media notification.
-4. Lock the phone and use the media controls to view the reading or stop monitoring.
-5. Optionally add the **Heart Rate** widget to the home screen.
+3. Wait for a live BPM reading in the app.
+4. For a Samsung lock screen, install **Good Lock** and its **LockStar** module. Open the lock-screen editor, tap **LockStar → App Widgets → Polar HR Widget**, position the widget and tap **Done**. Anyone who can see the lock screen can see your BPM.
+5. Optionally add the widget to your home screen using the standard widget picker.
 
-If you stop monitoring from the lock screen, return to the open app and tap **Start** to resume. A fresh launch starts monitoring automatically when both permissions are granted.
+Tap **Stop** in the app or expand the monitoring notification and tap **Stop**. To resume after stopping from the notification, return to the open app and tap **Start**. A fresh launch starts monitoring automatically when both permissions are granted.
 
 The app selects the first bonded device whose name starts with `Polar H10`. Device selection, heart-rate history, and support for multiple sensors are not implemented.

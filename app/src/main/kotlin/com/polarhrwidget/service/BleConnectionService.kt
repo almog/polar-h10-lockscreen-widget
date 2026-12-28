@@ -17,10 +17,7 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaMetadata
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
-import android.os.Bundle
+import android.graphics.drawable.Icon
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -34,7 +31,7 @@ import java.util.UUID
 
 class BleConnectionService : Service() {
 
-    // Run GATT callbacks, timeouts and media controls on the service lifecycle thread.
+    // Run GATT callbacks and timeouts on the service lifecycle thread.
     private val handler = Handler(Looper.getMainLooper())
     private val stream = HeartRateStream<BluetoothGatt>(
         postDelayed = { task, delay -> handler.postDelayed(task, delay) },
@@ -42,7 +39,6 @@ class BleConnectionService : Service() {
         onTimeout = { failConnection(it, "Timed out waiting for heart-rate data") }
     )
     private val repository get() = (application as HrApplication).repository
-    private lateinit var mediaSession: MediaSession
     private var isShuttingDown = false
     private val connectRunnable = Runnable(::attemptConnect)
 
@@ -162,32 +158,15 @@ class BleConnectionService : Service() {
             stopMonitoring()
             return
         }
-        mediaSession = MediaSession(this, "PolarHR").apply {
-            setPlaybackState(
-                PlaybackState.Builder()
-                    .setState(PlaybackState.STATE_PLAYING, 0, 1f)
-                    .addCustomAction(
-                        PlaybackState.CustomAction.Builder(
-                            ACTION_STOP, getString(R.string.stop), android.R.drawable.ic_menu_close_clear_cancel
-                        ).build()
-                    )
-                    .build()
-            )
-            setCallback(object : MediaSession.Callback() {
-                override fun onCustomAction(action: String, extras: Bundle?) {
-                    if (action == ACTION_STOP) stopMonitoring()
-                }
-            }, handler)
-            isActive = true
-        }
         createNotificationChannel()
         try {
-            updateState(HrState.Connecting, initial = true)
+            startForeground(NOTIFICATION_ID, buildNotification())
         } catch (e: SecurityException) {
             Log.e(TAG, "Unable to start connected-device foreground service", e)
             stopMonitoring()
             return
         }
+        updateState(HrState.Connecting)
         scheduleConnect(immediate = true)
     }
 
@@ -289,34 +268,14 @@ class BleConnectionService : Service() {
         }
     }
 
-    private fun updateState(state: HrState, initial: Boolean = false) {
+    private fun updateState(state: HrState) {
         if (isShuttingDown) return
         if (!hasNotificationPermission()) {
             Log.w(TAG, "POST_NOTIFICATIONS permission was revoked")
             stopMonitoring()
             return
         }
-        if (!initial && state == repository.hrState.value) return
-
-        val (title, subtitle) = when (state) {
-            is HrState.Connected -> "${state.bpm} BPM" to "Heart Rate"
-            HrState.Connecting -> "Connecting…" to "Looking for Polar H10"
-            HrState.NoSignal -> "No reading" to "Check strap contact"
-            HrState.Disconnected -> "Disconnected" to "Retrying Polar H10 connection"
-            HrState.Stopped -> return
-        }
-        val notification = buildNotification(title, subtitle)
-        if (initial) {
-            startForeground(NOTIFICATION_ID, notification)
-        } else {
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
-        }
-        mediaSession.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
-                .build()
-        )
+        if (state == repository.hrState.value) return
 
         repository.emit(state)
         HeartRateWidget.updateAll(applicationContext, state)
@@ -340,10 +299,6 @@ class BleConnectionService : Service() {
         closeCurrentConnection()
         repository.emit(HrState.Stopped)
         HeartRateWidget.updateAll(applicationContext, HrState.Stopped)
-        if (::mediaSession.isInitialized) {
-            mediaSession.isActive = false
-            mediaSession.release()
-        }
     }
 
     override fun onDestroy() {
@@ -363,39 +318,48 @@ class BleConnectionService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_HIGH
+            NotificationManager.IMPORTANCE_LOW
         ).apply {
             setShowBadge(false)
             enableLights(false)
             enableVibration(false)
             setSound(null, null)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(title: String, text: String): Notification {
+    private fun buildNotification(): Notification {
         val openApp = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val stop = PendingIntent.getService(
+            this, 0,
+            Intent(this, BleConnectionService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopAction = Notification.Action.Builder(
+            Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+            getString(R.string.stop),
+            stop
+        ).build()
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(getString(R.string.monitoring_active))
             .setSmallIcon(R.drawable.ic_heart_rate)
             .setContentIntent(openApp)
+            .addAction(stopAction)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setCategory(Notification.CATEGORY_STATUS)
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_SECRET)
+            .setCategory(Notification.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            .setStyle(Notification.MediaStyle().setMediaSession(mediaSession.sessionToken))
             .build()
     }
 
     companion object {
-        const val ACTION_STOP = "com.polarhrwidget.action.STOP"
+        private const val ACTION_STOP = "com.polarhrwidget.action.STOP"
         private const val TAG = "PolarHR"
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "hr_monitoring_v5"

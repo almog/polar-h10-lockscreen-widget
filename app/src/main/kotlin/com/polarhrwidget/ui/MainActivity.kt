@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Restoring an existing screen must respect a Stop from the lock screen.
+        // Restoring an existing screen must respect a Stop from the notification.
         refreshPermissions(
             startRequested = savedInstanceState == null,
             previouslyMissing = savedInstanceState?.getBoolean(AWAITING_PERMISSIONS) == true
