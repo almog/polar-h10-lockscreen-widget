@@ -57,3 +57,7 @@ Under **Workout Mode**, tap **Open full screen**. Leave this screen in front whe
 Tap **Stop monitoring** in the app or expand the monitoring notification and tap **Stop**. This also closes the workout display. To resume after stopping from the notification, return to the open app and tap **Start monitoring**. A fresh launch starts monitoring automatically when both permissions are granted.
 
 The app selects the first bonded device whose name starts with `Polar H10`. Device selection, heart-rate history, and support for multiple sensors are not implemented.
+
+## Icons
+
+The notification and launcher use [Activity](https://lucide.dev/icons/activity) and [Heart Pulse](https://lucide.dev/icons/heart-pulse) from Lucide, adapted for Android. The app includes the [ISC license](app/src/main/assets/licenses/lucide.txt).

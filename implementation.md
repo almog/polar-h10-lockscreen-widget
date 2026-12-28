@@ -169,8 +169,12 @@ app/
       drawable/widget_background.xml
       drawable/ic_heart_rate.xml
       drawable/ic_stat_pulse.xml
+      drawable/ic_launcher_background.xml
+      drawable/ic_launcher_foreground.xml
+      mipmap-anydpi/ic_launcher.xml
       values/strings.xml
       values/colors.xml
+    assets/licenses/lucide.txt
     AndroidManifest.xml
 ```
 
