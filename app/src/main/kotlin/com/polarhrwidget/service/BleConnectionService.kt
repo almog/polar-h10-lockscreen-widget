@@ -350,7 +350,7 @@ class BleConnectionService : Service() {
         ).build()
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.monitoring_active))
-            .setSmallIcon(R.drawable.ic_heart_rate)
+            .setSmallIcon(R.drawable.ic_stat_pulse)
             .setContentIntent(openApp)
             .addAction(stopAction)
             .setOngoing(true)

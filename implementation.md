@@ -168,6 +168,7 @@ app/
       xml/heart_rate_widget_info.xml
       drawable/widget_background.xml
       drawable/ic_heart_rate.xml
+      drawable/ic_stat_pulse.xml
       values/strings.xml
       values/colors.xml
     AndroidManifest.xml
