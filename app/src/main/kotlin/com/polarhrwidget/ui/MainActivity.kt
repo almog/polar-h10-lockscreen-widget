@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,17 +22,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.polarhrwidget.R
 import com.polarhrwidget.data.HrState
 import com.polarhrwidget.service.BleConnectionService
@@ -40,7 +43,6 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private var permissionIssue by mutableStateOf<PermissionIssue?>(null)
-    private var monitoringStarted by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -51,16 +53,17 @@ class MainActivity : ComponentActivity() {
             startMonitoring()
         } else {
             stopMonitoringService()
-            monitoringStarted = false
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestPermissionsIfNeeded()
+        if (savedInstanceState == null) requestPermissionsIfNeeded()
+        else permissionIssue = currentPermissionIssue()
 
         setContent {
-            val state by viewModel.hrState.collectAsState()
+            val state by viewModel.hrState.collectAsStateWithLifecycle()
+            val issue = permissionIssue
 
             Surface(
                 modifier = Modifier.fillMaxSize(),
@@ -72,15 +75,8 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        val issue = permissionIssue
                         if (issue != null) {
-                            Text(
-                                text = getString(issue.message),
-                                color = Color.Gray,
-                                fontSize = 16.sp,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 26.sp
-                            )
+                            StatusText(issue.message)
                             Spacer(modifier = Modifier.height(20.dp))
                             Button(
                                 onClick = { openAppSettings() },
@@ -88,7 +84,7 @@ class MainActivity : ComponentActivity() {
                                     containerColor = Color.DarkGray
                                 )
                             ) {
-                                Text(getString(R.string.open_app_settings), color = Color.White)
+                                Text(stringResource(R.string.open_app_settings), color = Color.White)
                             }
                         } else {
                             when (val s = state) {
@@ -101,37 +97,35 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                        text = "BPM",
+                                        text = stringResource(R.string.bpm_unit),
                                         color = Color.Gray,
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Light
                                     )
                                 }
-                                HrState.Connecting -> Text(
-                                    text = "Connecting to Polar H10...",
-                                    color = Color.Gray,
-                                    fontSize = 16.sp
-                                )
-                                HrState.Disconnected -> Text(
-                                    text = "No Polar H10 found.\nPair it in Bluetooth Settings,\nthen reopen the app.",
-                                    color = Color.Gray,
-                                    fontSize = 16.sp,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 26.sp
-                                )
+                                HrState.Stopped -> StatusText(R.string.monitoring_stopped)
+                                HrState.Connecting -> StatusText(R.string.connecting)
+                                HrState.Disconnected -> StatusText(R.string.disconnected)
                             }
                         }
                     }
 
-                    if (monitoringStarted) {
+                    if (issue == null) {
+                        val stopped = state == HrState.Stopped
                         Button(
-                            onClick = { stopMonitoring() },
+                            onClick = {
+                                if (stopped) requestPermissionsIfNeeded()
+                                else stopMonitoring()
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 48.dp)
                         ) {
-                            Text("Stop", color = Color.White)
+                            Text(
+                                stringResource(if (stopped) R.string.start else R.string.stop),
+                                color = Color.White
+                            )
                         }
                     }
                 }
@@ -152,19 +146,16 @@ class MainActivity : ComponentActivity() {
             startMonitoring()
         } else {
             stopMonitoringService()
-            monitoringStarted = false
             permissionLauncher.launch(missing.toTypedArray())
         }
     }
 
     private fun startMonitoring() {
         startForegroundService(Intent(this, BleConnectionService::class.java))
-        monitoringStarted = true
     }
 
     private fun stopMonitoring() {
         stopMonitoringService()
-        monitoringStarted = false
         finish()
     }
 
@@ -210,4 +201,15 @@ class MainActivity : ComponentActivity() {
         Bluetooth(R.string.bluetooth_permission_required),
         Notifications(R.string.notification_permission_required)
     }
+}
+
+@Composable
+private fun StatusText(@StringRes message: Int) {
+    Text(
+        text = stringResource(message),
+        color = Color.Gray,
+        fontSize = 16.sp,
+        textAlign = TextAlign.Center,
+        lineHeight = 26.sp
+    )
 }

@@ -17,7 +17,7 @@ class HeartRateWidget : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         val state = (context.applicationContext as? HrApplication)
-            ?.repository?.hrState?.value ?: HrState.Disconnected
+            ?.repository?.hrState?.value ?: HrState.Stopped
         appWidgetIds.forEach { id -> update(context, appWidgetManager, id, state) }
     }
 

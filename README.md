@@ -43,4 +43,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 4. Lock the phone and use the media controls to view the reading or stop monitoring.
 5. Optionally add the **Heart Rate** widget to the home screen.
 
+If you stop monitoring from the lock screen, return to the open app and tap **Start** to resume. A fresh launch starts monitoring automatically when both permissions are granted.
+
 The app selects the first bonded device whose name starts with `Polar H10`. Device selection, heart-rate history, and support for multiple sensors are not implemented.

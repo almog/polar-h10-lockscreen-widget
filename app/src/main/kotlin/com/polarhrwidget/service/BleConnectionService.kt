@@ -40,7 +40,6 @@ class BleConnectionService : Service() {
     private val repository get() = (application as HrApplication).repository
     private lateinit var mediaSession: MediaSession
     private var isShuttingDown = false
-    private var lastPublishedState: HrState? = null
     private val connectRunnable = Runnable(::attemptConnect)
     private val connectionTimeoutRunnable = Runnable {
         gatt?.let { failConnection(it, "Connection timed out") }
@@ -173,7 +172,7 @@ class BleConnectionService : Service() {
                     .setState(PlaybackState.STATE_PLAYING, 0, 1f)
                     .addCustomAction(
                         PlaybackState.CustomAction.Builder(
-                            ACTION_STOP, "Stop", android.R.drawable.ic_menu_close_clear_cancel
+                            ACTION_STOP, getString(R.string.stop), android.R.drawable.ic_menu_close_clear_cancel
                         ).build()
                     )
                     .build()
@@ -187,7 +186,7 @@ class BleConnectionService : Service() {
         }
         createNotificationChannel()
         try {
-            startForeground(NOTIFICATION_ID, buildNotification(HrState.Connecting))
+            updateState(HrState.Connecting, initial = true)
         } catch (e: SecurityException) {
             Log.e(TAG, "Unable to start connected-device foreground service", e)
             stopMonitoring()
@@ -301,22 +300,26 @@ class BleConnectionService : Service() {
         }
     }
 
-    private fun updateState(state: HrState) {
+    private fun updateState(state: HrState, initial: Boolean = false) {
         if (isShuttingDown) return
         if (!hasNotificationPermission()) {
             Log.w(TAG, "POST_NOTIFICATIONS permission was revoked")
             stopMonitoring()
             return
         }
-        if (state == lastPublishedState) return
-        lastPublishedState = state
-        repository.emit(state)
-        HeartRateWidget.updateAll(applicationContext, state)
+        if (!initial && state == repository.hrState.value) return
 
         val (title, subtitle) = when (state) {
             is HrState.Connected -> "${state.bpm} BPM" to "Heart Rate"
-            HrState.Connecting   -> "Connecting…" to "Looking for Polar H10"
-            HrState.Disconnected -> "Disconnected" to "Polar H10 not found"
+            HrState.Connecting -> "Connecting…" to "Looking for Polar H10"
+            HrState.Disconnected -> "Disconnected" to "Retrying Polar H10 connection"
+            HrState.Stopped -> return
+        }
+        val notification = buildNotification(title, subtitle)
+        if (initial) {
+            startForeground(NOTIFICATION_ID, notification)
+        } else {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
         }
         mediaSession.setMetadata(
             MediaMetadata.Builder()
@@ -325,8 +328,8 @@ class BleConnectionService : Service() {
                 .build()
         )
 
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, buildNotification(state))
+        repository.emit(state)
+        HeartRateWidget.updateAll(applicationContext, state)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -345,8 +348,8 @@ class BleConnectionService : Service() {
         isShuttingDown = true
         handler.removeCallbacksAndMessages(null)
         closeCurrentConnection()
-        repository.emit(HrState.Disconnected)
-        HeartRateWidget.updateAll(applicationContext, HrState.Disconnected)
+        repository.emit(HrState.Stopped)
+        HeartRateWidget.updateAll(applicationContext, HrState.Stopped)
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
             mediaSession.release()
@@ -381,12 +384,7 @@ class BleConnectionService : Service() {
         nm.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(state: HrState): Notification {
-        val (title, text) = when (state) {
-            is HrState.Connected -> "${state.bpm} BPM" to "Heart Rate"
-            HrState.Connecting   -> "Connecting…" to "Looking for Polar H10"
-            HrState.Disconnected -> "Disconnected" to "Polar H10 not found — retrying"
-        }
+    private fun buildNotification(title: String, text: String): Notification {
         val openApp = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),

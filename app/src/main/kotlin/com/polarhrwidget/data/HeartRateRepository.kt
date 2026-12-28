@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class HeartRateRepository {
-    private val _hrState = MutableStateFlow<HrState>(HrState.Disconnected)
+    private val _hrState = MutableStateFlow<HrState>(HrState.Stopped)
     val hrState: StateFlow<HrState> = _hrState.asStateFlow()
 
     fun emit(state: HrState) {
