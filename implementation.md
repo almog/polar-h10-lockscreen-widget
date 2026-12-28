@@ -1,201 +1,78 @@
-# Design Document: Polar H10 Heart Rate Widget
-**Target: Samsung Galaxy S25 / One UI 8.0 / Android 16**
-**Scope: MVP**
+# How Polar HR Widget works
 
----
+The app uses Android's Bluetooth Low Energy (BLE) APIs to read a paired Polar H10. One foreground service owns the connection, so opening Workout Mode or adding another widget does not start a second connection.
 
-## Goals
+See the [requirements](requirements.md) for expected behavior and the [README](README.md#build) for build and setup instructions.
 
-Display live Polar H10 heart rate in the app, in a Samsung LockStar widget and full-screen over the lock screen during workouts.
+## From strap to screen
 
----
-
-## System Architecture
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                        Android App                       │
-│                                                         │
-│  ┌──────────────────────────────────────────────────┐   │
-│  │          BleConnectionService (Foreground)        │   │
-│  │                                                   │   │
-│  │   PolarBleSDK ──► StateFlow<HrState>              │   │
-│  └────────────────────────┬─────────────────────────┘   │
-│                           │                             │
-│             ┌─────────────┴──────────────┐              │
-│             ▼                            ▼              │
-│  ┌─────────────────────┐    ┌────────────────────────┐  │
-│  │  HeartRateWidget    │    │   MainActivity          │  │
-│  │  (AppWidget)        │    │   WorkoutActivity       │  │
-│  └─────────────────────┘    └────────────────────────┘  │
-└─────────────────────────────────────────────────────────┘
-              │ BLE (Polar SDK, 1s interval)
-    ┌─────────┴──────────┐
-    │   Polar H10 Band   │  ← paired via Android Bluetooth Settings
-    └────────────────────┘
+```mermaid
+flowchart TD
+    H10[Polar H10] -->|Heart Rate Measurement| Service[BleConnectionService]
+    Service -->|Publish state| Repository[HeartRateRepository]
+    Service -->|Update all instances| Widget[HeartRateWidget]
+    Repository -->|StateFlow| VM[MainViewModel]
+    VM --> Main[Main screen]
+    VM --> Workout[Workout Mode]
+    Repository -.->|Current state on widget placement| Widget
+    Widget -->|RemoteViews| Host[Home screen or Samsung LockStar]
 ```
 
----
+[HrApplication](app/src/main/kotlin/com/polarhrwidget/HrApplication.kt) owns a single [HeartRateRepository](app/src/main/kotlin/com/polarhrwidget/data/HeartRateRepository.kt). It holds only the latest [HrState](app/src/main/kotlin/com/polarhrwidget/data/HrState.kt) in memory. Both activities observe the same flow through their own [MainViewModel](app/src/main/kotlin/com/polarhrwidget/ui/MainViewModel.kt).
 
-## Component Breakdown
+## Starting and stopping
 
-### 1. `BleConnectionService` — Foreground Service
-- Starts automatically on device boot and on app launch
-- On start: queries Android's bonded BLE devices, identifies the Polar H10 by device name prefix "Polar H10"
-- Extracts device ID from the bonded device name (e.g. "Polar H10 A1B2C3" → "A1B2C3")
-- Connects via Polar SDK and subscribes to HR characteristic (1s cadence)
-- Emits `StateFlow<HrState>` — `Connecting`, `Connected(bpm: Int)`, or `Disconnected`
-- Pushes widget updates every time HR changes (~1s)
-- Maintains one persistent silent notification (required by Android for foreground services)
-- On BLE drop: auto-reconnects after 3 seconds (appropriate for running use case)
+[MainActivity](app/src/main/kotlin/com/polarhrwidget/ui/MainActivity.kt) requests Bluetooth and notification access on a fresh launch. It rechecks both permissions on resume so granting access in Settings can start monitoring. Restoring an existing screen respects a previous **Stop** action. [BootReceiver](app/src/main/kotlin/com/polarhrwidget/service/BootReceiver.kt) also starts the service after boot if both permissions are granted.
 
-### 2. `HeartRateWidget` — AppWidget (Lock Screen + Home Screen)
-- Single `RemoteViews` layout: large BPM number, small unit label
-- Registered as a standard AppWidget and available in the Samsung lock-screen editor under LockStar → App Widgets
-- Updated directly by the service via `AppWidgetManager`
-- Update rate: every new HR reading (~1s)
+The [manifest](app/src/main/AndroidManifest.xml) declares the following permissions.
 
-| State | Display |
-|---|---|
-| `Connected(bpm)` | `74 BPM` |
-| `Connecting` | `-- BPM` |
-| `Disconnected` | `-- BPM` |
+| Permission | Use |
+| --- | --- |
+| `BLUETOOTH_CONNECT` | Read paired devices and connect to the strap. |
+| `POST_NOTIFICATIONS` | Show the monitoring notification and its **Stop** action. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Maintain the BLE connection in a `connectedDevice` foreground service. |
+| `RECEIVE_BOOT_COMPLETED` | Receive the system boot broadcast. |
 
-### 3. `MainActivity` — Main App Screen
-- Requests Bluetooth + notification runtime permissions on first launch
-- Large BPM number in center of screen
-- Collects from `HeartRateRepository` via ViewModel + StateFlow
-- Starts `BleConnectionService` on launch
-- Saves the workout keep-screen-on preference in private shared preferences
-- Offers **Open full screen** whenever monitoring is active. The independent **LockStar setup guide** explains widget placement in the Samsung lock-screen editor.
+[BleConnectionService](app/src/main/kotlin/com/polarhrwidget/service/BleConnectionService.kt) posts a silent, low-importance notification with `VISIBILITY_SECRET`. It shows that monitoring is active and offers a **Stop** action. Tapping the notification returns to the app controls. The service never creates a media session.
 
-### 4. `WorkoutActivity` — Workout Mode
-- Private activity launched explicitly from the main screen. Only this activity sets `android:showWhenLocked`. It never requests keyguard dismissal.
-- Uses the existing heart-rate stream and sizes the digits to the available window. Missing readings show a placeholder and connection status.
-- Applies `FLAG_KEEP_SCREEN_ON` to the workout window if enabled. No wake lock or overlay permission is needed.
-- Back and **Exit workout** finish the activity and leave monitoring active. A transition to `HrState.Stopped` closes the activity even in the background.
+Both stop controls cancel pending work, close the active connection, publish `Stopped`, and clear every widget. **Stop monitoring** in the app also finishes the main activity. Stopping from the notification leaves **Start monitoring** available if the main screen is still open.
 
-### 5. `HeartRateRepository`
-- App-scoped singleton (Application class)
-- Holds the `StateFlow<HrState>` produced by the service
-- Shared between the service, widget, and both activities
+## Bluetooth connection and recovery
 
----
+1. Find the first device in `BluetoothAdapter.bondedDevices` whose name starts with `Polar H10`. Pairing happens in Android settings. The app does not scan for nearby devices or extract a sensor ID.
+2. Call `connectGatt` with the LE transport and discover the Heart Rate service (`0x180D`).
+3. Enable notifications for Heart Rate Measurement (`0x2A37`) and write the Client Characteristic Configuration descriptor (`0x2902`).
+4. Pass measurement callbacks from the active connection to [HeartRateStream](app/src/main/kotlin/com/polarhrwidget/service/HeartRateStream.kt). [HeartRateMeasurementParser](app/src/main/kotlin/com/polarhrwidget/service/HeartRateMeasurementParser.kt) reads the flags and decodes an unsigned 8-bit or little-endian 16-bit BPM value.
 
-## Pairing Flow
+GATT callbacks, timeouts, and shutdown run on the main thread. The stream tracks the current GATT instance so late readings from a closed connection cannot overwrite a newer reading.
 
-```
-User (one time only)
-  └─► Android Settings → Bluetooth → Pair "Polar H10 XXXXXX"
+| Event | State and recovery |
+| --- | --- |
+| Connection attempt starts | `Connecting`. Allow 20 seconds for the first valid reading. |
+| Valid reading arrives | `Connected(bpm)`. Restart the five-second timer even if the value is unchanged. |
+| Zero BPM, truncated measurement, or loss of contact reported by a sensor that supports contact detection | `NoSignal`. Clear the digits immediately and keep the existing deadline. A valid reading can still restore the display. |
+| Strap missing, connection failure, disconnect, or timeout | `Disconnected`. Close any active connection and schedule another attempt in three seconds. |
+| Monitoring stops | `Stopped`. Cancel the timeout and any pending retry. |
 
-App startup
-  └─► scan bonded BLE devices
-        ├─► H10 found → extract device ID → connect automatically
-        └─► H10 not found → show "Please pair your Polar H10 in Bluetooth Settings"
+The service skips duplicate state updates **after** the stream has refreshed its timer. A steady pulse therefore keeps the connection alive without redundant widget updates.
+
+## Displays
+
+- [MonitorScreen](app/src/main/kotlin/com/polarhrwidget/ui/MonitorScreen.kt) uses Jetpack Compose to show the reading, connection or permission status, and monitoring controls. The LockStar setup guide and **Open full screen** action are independent.
+- [WorkoutActivity](app/src/main/kotlin/com/polarhrwidget/ui/WorkoutActivity.kt) is the only activity with `showWhenLocked`. It leaves the keyguard in place. [HeartRateDisplay](app/src/main/kotlin/com/polarhrwidget/ui/HeartRateDisplay.kt) sizes the digits to the window. The layout reserves space for navigation buttons even when hidden.
+- **Keep screen on** defaults to enabled. The view model saves the setting in private shared preferences. Workout Mode reads it on launch and applies `FLAG_KEEP_SCREEN_ON` to its window. Back and **Exit workout** finish only this activity. A transition to `Stopped` closes it even in the background.
+- [HeartRateWidget](app/src/main/kotlin/com/polarhrwidget/widget/HeartRateWidget.kt) uses [RemoteViews](app/src/main/res/layout/widget_heart_rate.xml) and `AppWidgetManager`. The service updates all instances on state changes. Android's `onUpdate` callback reads the current repository value when a host requests a refresh. The [widget provider](app/src/main/res/xml/heart_rate_widget_info.xml) disables periodic polling. Only `Connected` displays digits. Other states show `--`.
+
+## Tests
+
+Run the [parser and stream tests](app/src/test/kotlin/com/polarhrwidget/service) locally. They cover packet formats, contact loss, timeouts, repeated readings, and callbacks after shutdown.
+
+```sh
+./gradlew testDebugUnitTest
 ```
 
----
+With an Android 16 or newer device or emulator connected, run the [instrumented tests](app/src/androidTest/kotlin/com/polarhrwidget). They exercise Workout Mode, navigation insets, the keep-screen-on preference, and three-digit widget sizing. These tests use sample readings and do not require a strap.
 
-## Data Flow
-
+```sh
+./gradlew connectedDebugAndroidTest
 ```
-Polar H10 HR notification (every ~1s)
-  └─► PolarBleSDK Flowable callback
-        └─► BleConnectionService
-              └─► HeartRateRepository.emit(HrState)
-                    ├─► AppWidgetManager.updateAppWidget()   →  widget redraws
-                    └─► MainViewModel.hrState                →  Main or workout screen
-```
-
----
-
-## Tech Stack
-
-| Layer | Choice |
-|---|---|
-| Language | Kotlin |
-| UI (companion) | Jetpack Compose |
-| UI (widget) | RemoteViews (XML layout) |
-| BLE | Polar BLE SDK 5.6.0 (JitPack) |
-| Async (SDK) | RxJava 3 + RxAndroid |
-| Async (app) | Kotlin Coroutines / StateFlow |
-| Architecture | MVVM + Repository |
-
----
-
-## Permissions
-
-| Permission | Purpose |
-|---|---|
-| `BLUETOOTH_SCAN` | Discover bonded H10 on startup |
-| `BLUETOOTH_CONNECT` | Connect and read HR |
-| `FOREGROUND_SERVICE` | Keep BLE alive in background |
-| `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Android 14+ BLE foreground service type |
-| `POST_NOTIFICATIONS` | Show the monitoring notification and Stop action |
-| `RECEIVE_BOOT_COMPLETED` | Auto-start service on device reboot |
-
----
-
-## Notification
-
-The foreground service posts a silent, low-importance notification with a **Stop** action. It updates the BPM through the app widget and leaves media controls available to audio apps.
-
----
-
-## Project Structure
-
-```
-app/
-  src/main/
-    kotlin/com/polarhrwidget/
-      HrApplication.kt
-      data/
-        HrState.kt
-        HeartRateRepository.kt
-      service/
-        BleConnectionService.kt
-        BootReceiver.kt
-      widget/
-        HeartRateWidget.kt
-      ui/
-        MainActivity.kt
-        MainViewModel.kt
-        MonitorScreen.kt
-        HeartRateDisplay.kt
-        WorkoutActivity.kt
-    res/
-      layout/widget_heart_rate.xml
-      xml/heart_rate_widget_info.xml
-      drawable/widget_background.xml
-      drawable/ic_heart_rate.xml
-      drawable/ic_stat_pulse.xml
-      drawable/ic_launcher_background.xml
-      drawable/ic_launcher_foreground.xml
-      mipmap-anydpi/ic_launcher.xml
-      values/strings.xml
-      values/colors.xml
-    assets/licenses/lucide.txt
-    AndroidManifest.xml
-```
-
----
-
-## Setup Steps
-
-1. Open project in Android Studio (it will download the Gradle wrapper automatically)
-2. Sync Gradle — Polar SDK will be fetched from JitPack
-3. Pair your Polar H10 via Android Settings → Bluetooth
-4. Build and install the app
-5. Grant Bluetooth and notification permissions when prompted
-6. Add the widget via LockStar → App Widgets → Polar HR Widget. You can also tap **Open full screen** in the app at any time while monitoring.
-
----
-
-## Out of Scope (MVP)
-
-- In-app device selection or Bluetooth scanning UI
-- HR history, graphs, zones
-- Multiple paired devices
-- Settings screen
-- Battery level from H10
-- Wear OS or other platforms
