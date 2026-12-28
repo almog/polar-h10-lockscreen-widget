@@ -40,7 +40,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 1. Pair the Polar H10 in Android Bluetooth settings.
 2. Open the app and grant Bluetooth and notification permissions.
 3. Wait for a live BPM reading in the app.
-4. You can add a widget and open the workout display independently. Anyone who can see either display can see your heart rate.
 
 ### LockStar widget
 

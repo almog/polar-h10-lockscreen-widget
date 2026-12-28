@@ -86,12 +86,6 @@ internal fun MonitorScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    text = stringResource(R.string.workout_hint),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 KeepScreenOnSwitch(viewModel.keepScreenOn, viewModel::changeKeepScreenOn)
                 val stopped = state == HrState.Stopped
                 if (!stopped) {
