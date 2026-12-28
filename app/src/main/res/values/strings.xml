@@ -11,11 +11,10 @@
     <string name="connecting">Connecting to Polar H10…</string>
     <string name="disconnected">Retrying connection…\nMake sure Bluetooth is on and your Polar H10 is paired.</string>
     <string name="sensor_name">Polar H10</string>
-    <string name="lock_screen">Lock screen</string>
-    <string name="lockstar">LockStar</string>
+    <string name="lockstar_setup">LockStar setup guide</string>
     <string name="workout_mode">Workout Mode</string>
-    <string name="lockstar_hint">In LockStar, open App Widgets and add Polar HR Widget to your lock screen.</string>
-    <string name="workout_hint">Anyone can see your BPM while the phone is locked. Exiting full screen keeps monitoring active.</string>
+    <string name="lockstar_hint">On a Samsung phone, install Good Lock and its LockStar module.\n\nIn the lock screen editor, choose LockStar → App Widgets → Polar HR Widget. Position the widget and tap Done.\n\nThe widget keeps updating during Workout Mode.</string>
+    <string name="workout_hint">Your BPM stays visible to anyone looking at the screen, even when the phone is locked.</string>
     <string name="keep_screen_on">Keep screen on</string>
     <string name="open_workout">Open full screen</string>
     <string name="exit_workout">Exit workout</string>

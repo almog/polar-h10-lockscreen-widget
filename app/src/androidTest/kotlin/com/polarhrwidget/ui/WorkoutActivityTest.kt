@@ -27,12 +27,10 @@ class WorkoutActivityTest {
 
     private val app = ApplicationProvider.getApplicationContext<HrApplication>()
     private val settings = MainViewModel(app)
-    private val initialWorkout = settings.workoutSelected
     private val initialKeepOn = settings.keepScreenOn
 
     @After
     fun reset() {
-        settings.selectWorkout(initialWorkout)
         settings.changeKeepScreenOn(initialKeepOn)
         app.repository.emit(HrState.Stopped)
     }
@@ -84,9 +82,8 @@ class WorkoutActivityTest {
     }
 
     @Test
-    fun displayPreferencesSurviveReopening() {
+    fun keepScreenOnSettingSurvivesReopening() {
         app.repository.emit(HrState.Connecting)
-        settings.selectWorkout(true)
         for (keepOn in listOf(false, true)) {
             settings.changeKeepScreenOn(keepOn)
             ActivityScenario.launch(WorkoutActivity::class.java).use { scenario ->
@@ -95,10 +92,7 @@ class WorkoutActivityTest {
                     assertEquals(keepOn, flags and FLAG_KEEP_SCREEN_ON != 0)
                 }
             }
-            assertTrue(MainViewModel(app).workoutSelected)
         }
-        settings.selectWorkout(false)
-        assertFalse(MainViewModel(app).workoutSelected)
     }
 
     private fun assertReadingFits(reading: String) {

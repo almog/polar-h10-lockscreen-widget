@@ -14,15 +14,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -78,56 +81,55 @@ internal fun MonitorScreen(
                 }
                 Spacer(Modifier.weight(1f))
 
-                DisplaySelector(viewModel.workoutSelected, viewModel::selectWorkout)
+                Text(
+                    text = stringResource(R.string.workout_mode),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = stringResource(R.string.workout_hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                KeepScreenOnSwitch(viewModel.keepScreenOn, viewModel::changeKeepScreenOn)
                 val stopped = state == HrState.Stopped
-                if (viewModel.workoutSelected) {
-                    KeepScreenOnSwitch(viewModel.keepScreenOn, viewModel::changeKeepScreenOn)
-                    if (!stopped) {
-                        Button(onClick = onOpenWorkout, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.open_workout))
-                        }
+                if (!stopped) {
+                    Button(onClick = onOpenWorkout, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.open_workout))
                     }
                 }
                 FilledTonalButton(
                     onClick = if (stopped) onStart else onStop,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        stringResource(
-                            if (stopped) R.string.start_monitoring else R.string.stop_monitoring
-                        )
-                    )
+                    val label = if (stopped) R.string.start_monitoring else R.string.stop_monitoring
+                    Text(stringResource(label))
                 }
+                LockStarGuide()
             }
         }
     }
 }
 
 @Composable
-private fun DisplaySelector(workoutSelected: Boolean, onSelectWorkout: (Boolean) -> Unit) {
-    Text(
-        text = stringResource(R.string.lock_screen),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.fillMaxWidth()
-    )
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        SegmentedButton(
-            selected = !workoutSelected,
-            onClick = { onSelectWorkout(false) },
-            shape = SegmentedButtonDefaults.itemShape(0, 2)
-        ) { Text(stringResource(R.string.lockstar)) }
-        SegmentedButton(
-            selected = workoutSelected,
-            onClick = { onSelectWorkout(true) },
-            shape = SegmentedButtonDefaults.itemShape(1, 2)
-        ) { Text(stringResource(R.string.workout_mode)) }
+private fun LockStarGuide() {
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { showGuide = true }) {
+        Text(stringResource(R.string.lockstar_setup))
     }
-    Text(
-        text = stringResource(if (workoutSelected) R.string.workout_hint else R.string.lockstar_hint),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.fillMaxWidth()
-    )
+    if (showGuide) {
+        AlertDialog(
+            onDismissRequest = { showGuide = false },
+            title = { Text(stringResource(R.string.lockstar_setup)) },
+            text = { Text(stringResource(R.string.lockstar_hint)) },
+            confirmButton = {
+                TextButton(onClick = { showGuide = false }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            }
+        )
+    }
 }
 
 @Composable

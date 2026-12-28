@@ -6,7 +6,7 @@
 
 ## Goals
 
-Display live Polar H10 heart rate in the app, in a Samsung LockStar widget, or full-screen over the lock screen during workouts.
+Display live Polar H10 heart rate in the app, in a Samsung LockStar widget and full-screen over the lock screen during workouts.
 
 ---
 
@@ -66,8 +66,8 @@ Display live Polar H10 heart rate in the app, in a Samsung LockStar widget, or f
 - Large BPM number in center of screen
 - Collects from `HeartRateRepository` via ViewModel + StateFlow
 - Starts `BleConnectionService` on launch
-- Saves the LockStar or Workout Mode selection and the keep-screen-on preference in private shared preferences
-- Offers **Open full screen** in Workout Mode when monitoring is active. Widget placement stays under the control of the widget host.
+- Saves the workout keep-screen-on preference in private shared preferences
+- Offers **Open full screen** whenever monitoring is active. The independent **LockStar setup guide** explains widget placement in the Samsung lock-screen editor.
 
 ### 4. `WorkoutActivity` — Workout Mode
 - Private activity launched explicitly from the main screen. Only this activity sets `android:showWhenLocked`. It never requests keyguard dismissal.
@@ -182,7 +182,7 @@ app/
 3. Pair your Polar H10 via Android Settings → Bluetooth
 4. Build and install the app
 5. Grant Bluetooth and notification permissions when prompted
-6. Add the widget via LockStar → App Widgets → Polar HR Widget, or select Workout Mode → Open full screen in the app.
+6. Add the widget via LockStar → App Widgets → Polar HR Widget. You can also tap **Open full screen** in the app at any time while monitoring.
 
 ---
 

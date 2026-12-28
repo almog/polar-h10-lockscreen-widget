@@ -16,15 +16,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val preferences = application.getSharedPreferences("display", Context.MODE_PRIVATE)
 
-    var workoutSelected by mutableStateOf(preferences.getBoolean(WORKOUT_SELECTED, false))
-        private set
     var keepScreenOn by mutableStateOf(preferences.getBoolean(KEEP_SCREEN_ON, true))
         private set
-
-    fun selectWorkout(selected: Boolean) {
-        workoutSelected = selected
-        preferences.edit { putBoolean(WORKOUT_SELECTED, selected) }
-    }
 
     fun changeKeepScreenOn(enabled: Boolean) {
         keepScreenOn = enabled
@@ -32,7 +25,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
-        const val WORKOUT_SELECTED = "workout_selected"
         const val KEEP_SCREEN_ON = "keep_screen_on"
     }
 }
