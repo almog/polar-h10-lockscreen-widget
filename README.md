@@ -1,35 +1,41 @@
 # Polar H10 Lock-Screen Heart Rate
 
-See live heart rate from a paired Polar H10 chest strap. A Samsung LockStar widget gives you a quick glance at your BPM. Open Workout Mode anytime for large, full-screen digits over the lock screen. Both displays can run together.
+See your heart rate from a paired Polar H10 chest strap without unlocking your phone. Use a Samsung LockStar widget for a quick glance or open Workout Mode for large, full-screen digits. Both displays can run together.
 
-The Bluetooth foreground service updates the widget directly. A silent notification provides a **Stop** button in the notification shade. Music and podcast apps keep their normal media controls.
+The app keeps monitoring in the background. A silent notification provides a **Stop** button in the notification shade. Music and podcast apps keep their normal media controls.
 
-Monitoring starts again after reboot and retries dropped connections every three seconds.
+## Screenshots
 
-The app waits up to 20 seconds for the first valid reading. After that, five seconds without a valid reading clears the BPM and triggers reconnection. A zero reading, invalid packet, or reported loss of skin contact clears the BPM immediately.
+<table>
+  <tr>
+    <th width="33%">Main screen</th>
+    <th width="33%">LockStar widget</th>
+    <th width="33%">Workout Mode</th>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/app.png"><img src="docs/screenshots/app.png" width="240" alt="Polar H10 reading, Keep screen on switch, and monitoring controls"></a></td>
+    <td><a href="docs/screenshots/lockstar.png"><img src="docs/screenshots/lockstar.png" width="240" alt="Heart rate widget below the clock on a Samsung lock screen"></a></td>
+    <td><a href="docs/screenshots/workout.png"><img src="docs/screenshots/workout.png" width="240" alt="Large full-screen heart rate above the Exit workout button"></a></td>
+  </tr>
+</table>
+
+All three screenshots show the same sample reading of 128 BPM.
 
 ## Requirements
 
 - Android 16 / API 36 or later
-- Polar H10 paired through Android Bluetooth settings
-- Android SDK 36
-- JDK 17
-
-The paired device name must begin with `Polar H10`.
+- A Polar H10 paired in Android Bluetooth settings
+- For the lock-screen widget, a compatible Samsung phone with Good Lock and LockStar
 
 ## Build
+
+With JDK 17 and Android SDK 36 installed, build the debug APK.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-The debug APK is generated at:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-Install it with Android Debug Bridge:
+Install the APK on a connected phone with Android Debug Bridge.
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -37,7 +43,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Use
 
-1. Pair the Polar H10 in Android Bluetooth settings.
+1. Pair the Polar H10 in Android Bluetooth settings. The app uses the first paired device whose name begins with `Polar H10`.
 2. Open the app and grant Bluetooth and notification permissions.
 3. Wait for a live BPM reading in the app.
 
@@ -51,11 +57,19 @@ Under **Workout Mode**, tap **Open full screen**. Leave this screen in front whe
 
 **Exit workout** or Back closes the display. Monitoring continues and any placed widgets keep updating. You can use Workout Mode without LockStar. It only displays live readings and does not record workouts.
 
-### Stop monitoring
+### Stop and restart monitoring
 
-Tap **Stop monitoring** in the app or expand the monitoring notification and tap **Stop**. This also closes the workout display. To resume after stopping from the notification, return to the open app and tap **Start monitoring**. A fresh launch starts monitoring automatically when both permissions are granted.
+Tap **Stop monitoring** in the app or expand the monitoring notification and tap **Stop**. Either action closes the workout display and replaces the reading on each widget with `--`.
 
-The app selects the first bonded device whose name starts with `Polar H10`. Device selection, heart-rate history, and support for multiple sensors are not implemented.
+If the app is still open, tap **Start monitoring** to resume. Monitoring starts automatically on a fresh launch or after reboot when both permissions are granted.
+
+### Reconnection
+
+The app waits up to 20 seconds for the first valid reading. After that, five seconds without a valid reading clears the BPM and triggers reconnection. A zero reading, truncated heart-rate value, or reported loss of skin contact clears the BPM immediately. The app waits three seconds before each retry.
+
+## Project details
+
+The app supports one sensor at a time and does not store heart-rate history. See the [requirements](requirements.md) and [implementation notes](implementation.md) for display behavior, connection handling, and tests.
 
 ## Icons
 
