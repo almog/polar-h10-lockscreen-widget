@@ -56,11 +56,22 @@ class HeartRateStreamTest {
         stream.start(sensor)
         stream.measurement(sensor, byteArrayOf(6, 84))
         advanceBy(2_000)
-        assertEquals(HrState.NoSignal, stream.measurement(sensor, byteArrayOf()))
+        assertEquals(HrState.NoSignal, stream.measurement(sensor, byteArrayOf(4, 96)))
         advanceBy(2_000)
         assertEquals(HrState.NoSignal, stream.measurement(sensor, byteArrayOf(0, 0)))
         advanceBy(1_000)
         assertSame(sensor, expired.single())
+    }
+
+    @Test
+    fun recoveredContactResumesTheStream() {
+        stream.start(sensor)
+        stream.measurement(sensor, byteArrayOf(6, 84))
+        stream.measurement(sensor, byteArrayOf(4, 84))
+        advanceBy(4_000)
+        assertEquals(HrState.Connected(84), stream.measurement(sensor, byteArrayOf(6, 84)))
+        advanceBy(1_000)
+        assertEquals(0, expired.size)
     }
 
     @Test

@@ -8,7 +8,7 @@ The same reading is also available in the companion app and an optional home-scr
 
 Monitoring starts again after reboot and retries dropped connections every three seconds. It can be stopped from the app or the lock-screen media controls.
 
-The app waits up to 20 seconds for the first valid reading. After that, five seconds without a valid reading clears the BPM and triggers reconnection. A zero reading or invalid packet clears the BPM immediately.
+The app waits up to 20 seconds for the first valid reading. After that, five seconds without a valid reading clears the BPM and triggers reconnection. A zero reading, invalid packet, or reported loss of skin contact clears the BPM immediately.
 
 ## Requirements
 
