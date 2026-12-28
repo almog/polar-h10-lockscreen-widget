@@ -42,24 +42,20 @@ import com.polarhrwidget.service.BleConnectionService
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val serviceIntent by lazy { Intent(this, BleConnectionService::class.java) }
     private var permissionIssue by mutableStateOf<PermissionIssue?>(null)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        val issue = currentPermissionIssue()
-        permissionIssue = issue
-        if (issue == null) {
-            startMonitoring()
-        } else {
-            stopMonitoringService()
-        }
-    }
+    ) { refreshPermissions() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) requestPermissionsIfNeeded()
-        else permissionIssue = currentPermissionIssue()
+        // Restoring an existing screen must respect a Stop from the lock screen.
+        refreshPermissions(
+            startRequested = savedInstanceState == null,
+            previouslyMissing = savedInstanceState?.getBoolean(AWAITING_PERMISSIONS) == true
+        )
 
         setContent {
             val state by viewModel.hrState.collectAsStateWithLifecycle()
@@ -114,7 +110,7 @@ class MainActivity : ComponentActivity() {
                         val stopped = state == HrState.Stopped
                         Button(
                             onClick = {
-                                if (stopped) requestPermissionsIfNeeded()
+                                if (stopped) refreshPermissions(startRequested = true)
                                 else stopMonitoring()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
@@ -133,35 +129,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestPermissionsIfNeeded() {
-        val required = listOf(
-            Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.POST_NOTIFICATIONS
-        )
-        val missing = required.filter {
-            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) {
-            permissionIssue = null
-            startMonitoring()
-        } else {
-            stopMonitoringService()
-            permissionLauncher.launch(missing.toTypedArray())
-        }
+    override fun onResume() {
+        super.onResume()
+        refreshPermissions()
     }
 
-    private fun startMonitoring() {
-        startForegroundService(Intent(this, BleConnectionService::class.java))
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(AWAITING_PERMISSIONS, permissionIssue != null)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun refreshPermissions(
+        startRequested: Boolean = false,
+        previouslyMissing: Boolean = permissionIssue != null
+    ) {
+        val issue = currentPermissionIssue()
+        permissionIssue = issue
+        if (issue != null) {
+            if (!previouslyMissing || startRequested) stopService(serviceIntent)
+            if (startRequested) permissionLauncher.launch(issue.permissions)
+        } else if (startRequested || previouslyMissing) {
+            startForegroundService(serviceIntent)
+        }
     }
 
     private fun stopMonitoring() {
-        stopMonitoringService()
-        finish()
-    }
-
-    private fun stopMonitoringService() {
-        val serviceIntent = Intent(this, BleConnectionService::class.java)
         stopService(serviceIntent)
+        finish()
     }
 
     private fun currentPermissionIssue(): PermissionIssue? {
@@ -188,18 +182,23 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (permissionIssue != null && currentPermissionIssue() == null) {
-            permissionIssue = null
-            startMonitoring()
-        }
+    private enum class PermissionIssue(@StringRes val message: Int, val permissions: Array<String>) {
+        BluetoothAndNotifications(
+            R.string.bluetooth_and_notifications_required,
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS)
+        ),
+        Bluetooth(
+            R.string.bluetooth_permission_required,
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT)
+        ),
+        Notifications(
+            R.string.notification_permission_required,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+        )
     }
 
-    private enum class PermissionIssue(val message: Int) {
-        BluetoothAndNotifications(R.string.bluetooth_and_notifications_required),
-        Bluetooth(R.string.bluetooth_permission_required),
-        Notifications(R.string.notification_permission_required)
+    private companion object {
+        const val AWAITING_PERMISSIONS = "awaiting_permissions"
     }
 }
 
