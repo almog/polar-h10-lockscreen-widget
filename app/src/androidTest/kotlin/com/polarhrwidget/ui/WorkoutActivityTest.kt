@@ -1,5 +1,6 @@
 package com.polarhrwidget.ui
 
+import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -49,6 +50,22 @@ class WorkoutActivityTest {
             compose.onNodeWithText(app.getString(R.string.bpm_placeholder)).assertIsDisplayed()
             app.repository.emit(HrState.Connected(99))
             assertReadingFits("99")
+        }
+    }
+
+    @Test
+    fun exitButtonClearsNavigationBarEvenWhenHidden() {
+        app.repository.emit(HrState.Connected(88))
+        ActivityScenario.launch(WorkoutActivity::class.java).use { scenario ->
+            val bounds = compose.onNodeWithText(app.getString(R.string.exit_workout))
+                .assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            scenario.onActivity {
+                val window = it.window.decorView
+                val bars = window.rootWindowInsets
+                    .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+                assertTrue(bounds.bottom <= window.height - bars.bottom)
+                assertTrue(bounds.left >= bars.left && bounds.right <= window.width - bars.right)
+            }
         }
     }
 

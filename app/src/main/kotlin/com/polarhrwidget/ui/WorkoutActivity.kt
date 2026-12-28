@@ -1,7 +1,7 @@
 package com.polarhrwidget.ui
 
 import android.os.Bundle
-import android.view.WindowInsets
+import android.view.WindowInsets as PlatformInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -9,9 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +46,7 @@ class WorkoutActivity : ComponentActivity() {
         }
         window.insetsController?.apply {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsets.Type.systemBars())
+            hide(PlatformInsets.Type.systemBars())
         }
 
         // Stop from the notification must close the display even while the screen is off.
@@ -53,11 +57,16 @@ class WorkoutActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WorkoutScreen(state: HrState, onExit: () -> Unit) {
     MonitorSurface {
         Column(
-            modifier = Modifier.safeDrawingPadding().padding(16.dp),
+            modifier = Modifier
+                .safeDrawingPadding()
+                // Transient navigation buttons overlay the app when revealed by a swipe.
+                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
