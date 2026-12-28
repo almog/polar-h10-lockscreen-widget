@@ -149,7 +149,6 @@ class BleConnectionService : Service() {
                 characteristic.uuid == HR_MEASUREMENT_UUID
             ) {
                 val hr = HeartRateMeasurementParser.parseBpm(value) ?: return
-                Log.i(TAG, "HR: $hr bpm")
                 cancelConnectionTimeout()
                 updateState(HrState.Connected(hr))
             }
@@ -228,7 +227,6 @@ class BleConnectionService : Service() {
             return
         }
         try {
-            Log.i(TAG, "Connecting to ${device.name} [${device.address}]")
             updateState(HrState.Connecting)
             val previousGatt = gatt
             gatt = null
