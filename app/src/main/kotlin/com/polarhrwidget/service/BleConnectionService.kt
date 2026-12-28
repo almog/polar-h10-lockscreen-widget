@@ -34,8 +34,9 @@ import java.util.UUID
 
 class BleConnectionService : Service() {
 
+    // Run GATT callbacks, timeouts and media controls on the service lifecycle thread.
+    private val handler = Handler(Looper.getMainLooper())
     private var gatt: BluetoothGatt? = null
-    private val reconnectHandler = Handler(Looper.getMainLooper())
     private val repository get() = (application as HrApplication).repository
     private lateinit var mediaSession: MediaSession
     private var isShuttingDown = false
@@ -63,7 +64,6 @@ class BleConnectionService : Service() {
                         return
                     }
                     Log.i(TAG, "GATT connected, discovering services")
-                    updateState(HrState.Connecting)
                     val discoveryStarted = try {
                         gatt.discoverServices()
                     } catch (e: SecurityException) {
@@ -159,12 +159,12 @@ class BleConnectionService : Service() {
         super.onCreate()
         if (!hasBluetoothConnectPermission()) {
             Log.w(TAG, "Not starting without BLUETOOTH_CONNECT permission")
-            stopSelf()
+            stopMonitoring()
             return
         }
         if (!hasNotificationPermission()) {
             Log.w(TAG, "Not starting without POST_NOTIFICATIONS permission")
-            stopSelf()
+            stopMonitoring()
             return
         }
         mediaSession = MediaSession(this, "PolarHR").apply {
@@ -180,12 +180,9 @@ class BleConnectionService : Service() {
             )
             setCallback(object : MediaSession.Callback() {
                 override fun onCustomAction(action: String, extras: Bundle?) {
-                    if (action == ACTION_STOP) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
-                    }
+                    if (action == ACTION_STOP) stopMonitoring()
                 }
-            })
+            }, handler)
             isActive = true
         }
         createNotificationChannel()
@@ -193,9 +190,7 @@ class BleConnectionService : Service() {
             startForeground(NOTIFICATION_ID, buildNotification(HrState.Connecting))
         } catch (e: SecurityException) {
             Log.e(TAG, "Unable to start connected-device foreground service", e)
-            mediaSession.isActive = false
-            mediaSession.release()
-            stopSelf()
+            stopMonitoring()
             return
         }
         scheduleConnect(immediate = true)
@@ -203,9 +198,9 @@ class BleConnectionService : Service() {
 
     private fun scheduleConnect(immediate: Boolean) {
         if (isShuttingDown) return
-        reconnectHandler.removeCallbacks(connectRunnable)
+        handler.removeCallbacks(connectRunnable)
         val delay = if (immediate) 0L else RECONNECT_DELAY_MS
-        reconnectHandler.postDelayed(connectRunnable, delay)
+        handler.postDelayed(connectRunnable, delay)
     }
 
     @SuppressLint("MissingPermission")
@@ -228,11 +223,12 @@ class BleConnectionService : Service() {
         }
         try {
             updateState(HrState.Connecting)
-            val previousGatt = gatt
-            gatt = null
-            closeGatt(previousGatt)
-            val newGatt =
-                device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            if (isShuttingDown) return
+            closeCurrentConnection()
+            val newGatt = device.connectGatt(
+                this, false, gattCallback, BluetoothDevice.TRANSPORT_LE,
+                BluetoothDevice.PHY_LE_1M_MASK, handler
+            )
             if (newGatt == null) {
                 Log.e(TAG, "connectGatt returned null")
                 updateState(HrState.Disconnected)
@@ -240,8 +236,8 @@ class BleConnectionService : Service() {
                 return
             }
             gatt = newGatt
-            reconnectHandler.removeCallbacks(connectionTimeoutRunnable)
-            reconnectHandler.postDelayed(connectionTimeoutRunnable, CONNECTION_TIMEOUT_MS)
+            handler.removeCallbacks(connectionTimeoutRunnable)
+            handler.postDelayed(connectionTimeoutRunnable, CONNECTION_TIMEOUT_MS)
         } catch (e: SecurityException) {
             handleMissingBluetoothPermission(e)
         }
@@ -267,10 +263,7 @@ class BleConnectionService : Service() {
         } else {
             Log.e(TAG, "BLUETOOTH_CONNECT permission was revoked", error)
         }
-        isShuttingDown = true
-        reconnectHandler.removeCallbacksAndMessages(null)
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopMonitoring()
     }
 
     private fun isCurrentGatt(candidate: BluetoothGatt): Boolean =
@@ -282,20 +275,25 @@ class BleConnectionService : Service() {
             return
         }
         Log.w(TAG, "$reason; retrying in ${RECONNECT_DELAY_MS}ms")
-        cancelConnectionTimeout()
-        gatt = null
-        closeGatt(failedGatt)
+        closeCurrentConnection()
         updateState(HrState.Disconnected)
         scheduleConnect(immediate = false)
     }
 
+    private fun closeCurrentConnection() {
+        val previous = gatt ?: return
+        gatt = null
+        cancelConnectionTimeout()
+        closeGatt(previous)
+    }
+
     private fun cancelConnectionTimeout() {
-        reconnectHandler.removeCallbacks(connectionTimeoutRunnable)
+        handler.removeCallbacks(connectionTimeoutRunnable)
     }
 
     @SuppressLint("MissingPermission")
-    private fun closeGatt(gatt: BluetoothGatt?) {
-        if (gatt == null || !hasBluetoothConnectPermission()) return
+    private fun closeGatt(gatt: BluetoothGatt) {
+        if (!hasBluetoothConnectPermission()) return
         try {
             gatt.close()
         } catch (e: SecurityException) {
@@ -303,14 +301,11 @@ class BleConnectionService : Service() {
         }
     }
 
-    @Synchronized
     private fun updateState(state: HrState) {
+        if (isShuttingDown) return
         if (!hasNotificationPermission()) {
             Log.w(TAG, "POST_NOTIFICATIONS permission was revoked")
-            isShuttingDown = true
-            reconnectHandler.removeCallbacksAndMessages(null)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopMonitoring()
             return
         }
         if (state == lastPublishedState) return
@@ -335,24 +330,31 @@ class BleConnectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        return START_STICKY
+        if (intent?.action == ACTION_STOP) stopMonitoring()
+        return if (isShuttingDown) START_NOT_STICKY else START_STICKY
     }
 
-    override fun onDestroy() {
+    private fun stopMonitoring() {
+        shutdown()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun shutdown() {
+        if (isShuttingDown) return
         isShuttingDown = true
+        handler.removeCallbacksAndMessages(null)
+        closeCurrentConnection()
         repository.emit(HrState.Disconnected)
         HeartRateWidget.updateAll(applicationContext, HrState.Disconnected)
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
             mediaSession.release()
         }
-        reconnectHandler.removeCallbacksAndMessages(null)
-        closeGatt(gatt)
+    }
+
+    override fun onDestroy() {
+        shutdown()
         super.onDestroy()
     }
 
