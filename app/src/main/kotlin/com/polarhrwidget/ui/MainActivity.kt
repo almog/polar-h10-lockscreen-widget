@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 HrState.Stopped -> StatusText(R.string.monitoring_stopped)
+                                HrState.NoSignal -> StatusText(R.string.no_signal)
                                 HrState.Connecting -> StatusText(R.string.connecting)
                                 HrState.Disconnected -> StatusText(R.string.disconnected)
                             }

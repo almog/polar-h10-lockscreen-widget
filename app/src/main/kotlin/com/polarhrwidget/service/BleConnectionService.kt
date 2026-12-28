@@ -36,14 +36,15 @@ class BleConnectionService : Service() {
 
     // Run GATT callbacks, timeouts and media controls on the service lifecycle thread.
     private val handler = Handler(Looper.getMainLooper())
-    private var gatt: BluetoothGatt? = null
+    private val stream = HeartRateStream<BluetoothGatt>(
+        postDelayed = { task, delay -> handler.postDelayed(task, delay) },
+        cancel = handler::removeCallbacks,
+        onTimeout = { failConnection(it, "Timed out waiting for heart-rate data") }
+    )
     private val repository get() = (application as HrApplication).repository
     private lateinit var mediaSession: MediaSession
     private var isShuttingDown = false
     private val connectRunnable = Runnable(::attemptConnect)
-    private val connectionTimeoutRunnable = Runnable {
-        gatt?.let { failConnection(it, "Connection timed out") }
-    }
 
     private val gattCallback = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
@@ -143,14 +144,9 @@ class BleConnectionService : Service() {
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
-            if (
-                isCurrentGatt(gatt) &&
-                characteristic.uuid == HR_MEASUREMENT_UUID
-            ) {
-                val hr = HeartRateMeasurementParser.parseBpm(value) ?: return
-                cancelConnectionTimeout()
-                updateState(HrState.Connected(hr))
-            }
+            if (characteristic.uuid != HR_MEASUREMENT_UUID) return
+            val state = stream.measurement(gatt, value) ?: return
+            updateState(state)
         }
     }
 
@@ -234,9 +230,7 @@ class BleConnectionService : Service() {
                 scheduleConnect(immediate = false)
                 return
             }
-            gatt = newGatt
-            handler.removeCallbacks(connectionTimeoutRunnable)
-            handler.postDelayed(connectionTimeoutRunnable, CONNECTION_TIMEOUT_MS)
+            stream.start(newGatt)
         } catch (e: SecurityException) {
             handleMissingBluetoothPermission(e)
         }
@@ -266,7 +260,7 @@ class BleConnectionService : Service() {
     }
 
     private fun isCurrentGatt(candidate: BluetoothGatt): Boolean =
-        !isShuttingDown && candidate === gatt
+        candidate === stream.current
 
     private fun failConnection(failedGatt: BluetoothGatt, reason: String) {
         if (!isCurrentGatt(failedGatt)) {
@@ -280,14 +274,9 @@ class BleConnectionService : Service() {
     }
 
     private fun closeCurrentConnection() {
-        val previous = gatt ?: return
-        gatt = null
-        cancelConnectionTimeout()
+        val previous = stream.current ?: return
+        stream.stop()
         closeGatt(previous)
-    }
-
-    private fun cancelConnectionTimeout() {
-        handler.removeCallbacks(connectionTimeoutRunnable)
     }
 
     @SuppressLint("MissingPermission")
@@ -312,6 +301,7 @@ class BleConnectionService : Service() {
         val (title, subtitle) = when (state) {
             is HrState.Connected -> "${state.bpm} BPM" to "Heart Rate"
             HrState.Connecting -> "Connecting…" to "Looking for Polar H10"
+            HrState.NoSignal -> "No reading" to "Check strap contact"
             HrState.Disconnected -> "Disconnected" to "Retrying Polar H10 connection"
             HrState.Stopped -> return
         }
@@ -410,7 +400,6 @@ class BleConnectionService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "hr_monitoring_v5"
         private const val RECONNECT_DELAY_MS = 3_000L
-        private const val CONNECTION_TIMEOUT_MS = 20_000L
 
         private val HR_SERVICE_UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
         private val HR_MEASUREMENT_UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")

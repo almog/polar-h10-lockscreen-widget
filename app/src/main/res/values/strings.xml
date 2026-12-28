@@ -6,6 +6,7 @@
     <string name="bpm_placeholder">--</string>
     <string name="notification_channel_name">Heart Rate</string>
     <string name="monitoring_stopped">Monitoring stopped</string>
+    <string name="no_signal">No reading. Check strap contact.</string>
     <string name="connecting">Connecting to Polar H10…</string>
     <string name="disconnected">Retrying connection…\nMake sure Bluetooth is on and your\nPolar H10 is paired.</string>
     <string name="start">Start</string>
